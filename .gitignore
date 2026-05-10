@@ -37,6 +37,7 @@ build/
 
 # Environment files
 .env
+docker-compose.env
 
 # IDE files
 .vscode/

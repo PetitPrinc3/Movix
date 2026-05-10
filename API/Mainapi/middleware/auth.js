@@ -273,14 +273,18 @@ async function isUploaderOrAdmin(req, res, next) {
     }
 
     const { userId, userType } = auth;
+    const dbAuthType = userType === 'bip39' ? 'bip-39' : userType;
+
+    console.log(`[DEBUG UPLOADER] Vérification des droits pour userId: ${userId}, type: ${dbAuthType}`);
 
     // Vérifier si l'utilisateur est dans la table admins (admin ou uploader)
     const [rows] = await pool.execute(
       'SELECT * FROM admins WHERE user_id = ? AND auth_type = ?',
-      [userId, userType === 'bip39' ? 'bip-39' : userType]
+      [userId, dbAuthType]
     );
 
     if (rows.length === 0) {
+      console.warn(`[DEBUG UPLOADER] Aucun droit trouvé pour userId: ${userId}`);
       return res.status(403).json({ success: false, error: 'Accès refusé - Droits requis' });
     }
 

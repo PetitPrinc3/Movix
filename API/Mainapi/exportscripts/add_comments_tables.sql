@@ -91,10 +91,10 @@ CREATE TABLE IF NOT EXISTS notifications (
 CREATE TABLE IF NOT EXISTS likes (
     id INT AUTO_INCREMENT PRIMARY KEY,
     content_type VARCHAR(50) NOT NULL,
-    content_id VARCHAR(255) NOT NULL,
-    user_id VARCHAR(255) NOT NULL,
+    content_id VARCHAR(100) NOT NULL,
+    user_id VARCHAR(100) NOT NULL,
     user_type VARCHAR(50) NOT NULL,
-    profile_id VARCHAR(255),
+    profile_id VARCHAR(100),
     vote_type VARCHAR(20) NOT NULL,
     created_at BIGINT NOT NULL,
     updated_at BIGINT,

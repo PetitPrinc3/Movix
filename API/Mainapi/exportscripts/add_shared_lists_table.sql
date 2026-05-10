@@ -3,10 +3,10 @@
 
 CREATE TABLE IF NOT EXISTS shared_lists (
     id INT AUTO_INCREMENT PRIMARY KEY,
-    user_id VARCHAR(255) NOT NULL,
+    user_id VARCHAR(100) NOT NULL,
     user_type VARCHAR(50) NOT NULL,
-    profile_id VARCHAR(255) NOT NULL,
-    list_id VARCHAR(255) NOT NULL,
+    profile_id VARCHAR(100) NOT NULL,
+    list_id VARCHAR(100) NOT NULL,
     share_code VARCHAR(20) NOT NULL,
     is_public_in_catalog TINYINT(1) NOT NULL DEFAULT 0,
     moderation_flagged TINYINT(1) NOT NULL DEFAULT 0,

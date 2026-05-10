@@ -1174,8 +1174,7 @@ router.get("/notifications", requireAuth, async (req, res) => {
       query += " AND is_read = 0";
     }
 
-    query += " ORDER BY created_at DESC LIMIT ? OFFSET ?";
-    params.push(safeLimit, offset);
+    query += ` ORDER BY created_at DESC LIMIT ${safeLimit} OFFSET ${offset}`;
 
     const notifications = await dbAll(query, params);
 

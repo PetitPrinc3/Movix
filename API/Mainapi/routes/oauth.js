@@ -1,6 +1,6 @@
 const express = require('express');
 const crypto = require('crypto');
-const rateLimit = require('express-rate-limit');
+const {rateLimit, ipKeyGenerator } = require('express-rate-limit');
 
 const { getAuthIfValid } = require('../middleware/auth');
 const { getPool } = require('../mysqlPool');
@@ -36,7 +36,7 @@ const {
 
 const router = express.Router();
 
-const oauthRateLimitKey = (req) => req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for']?.split(',')[0].trim() || req.ip;
+const oauthRateLimitKey = (req) => {return ipKeyGenerator(req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for']?.split(',')[0].trim() || req.ip)};
 
 const oauthPreviewLimiter = rateLimit({
   windowMs: 60 * 1000,

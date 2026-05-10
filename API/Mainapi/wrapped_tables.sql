@@ -49,6 +49,32 @@ CREATE TABLE IF NOT EXISTS wrapped_pages_data (
     INDEX idx_content_page (page_name, content_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- ---------------------------------------------
+-- Table: films
+-- Stores TMDB movies with their streaming and download links
+-- ---------------------------------------------
+CREATE TABLE IF NOT EXISTS films (
+    id INT PRIMARY KEY, -- ID TMDB
+    links JSON NULL,
+    download_links JSON NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------
+-- Table: series
+-- Stores TV show episodes with their streaming and download links
+-- ---------------------------------------------
+CREATE TABLE IF NOT EXISTS series (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    series_id INT NOT NULL, -- ID TMDB
+    season_number INT NOT NULL,
+    episode_number INT NOT NULL,
+    links JSON NULL,
+    download_links JSON NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_series_lookup (series_id, season_number, episode_number)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- ============================================
 -- Summary of tracked data:
 -- ============================================

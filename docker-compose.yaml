@@ -1,0 +1,92 @@
+services:
+  db:
+    image: mysql:8.0
+    container_name: movix-db
+    restart: always
+    env_file:
+      - docker-compose.env
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    volumes:
+      - db_data:/var/lib/mysql
+      # Automate schema initialization
+      - ./API/Mainapi/wrapped_tables.sql:/docker-entrypoint-initdb.d/1-wrapped_tables.sql
+      - ./API/Mainapi/exportscripts/add_admins_table.sql:/docker-entrypoint-initdb.d/2-add_admins_table.sql
+      - ./API/Mainapi/exportscripts/add_comments_tables.sql:/docker-entrypoint-initdb.d/3-add_comments_tables.sql
+      - ./API/Mainapi/exportscripts/add_shared_lists_table.sql:/docker-entrypoint-initdb.d/4-add_shared_lists_table.sql
+      - ./API/Mainapi/exportscripts/add_banned_users_table.sql:/docker-entrypoint-initdb.d/5-add_banned_users_table.sql
+      - ./API/Mainapi/exportscripts/add_default_admin.sql:/docker-entrypoint-initdb.d/6-add_default_admin.sql
+    ports:
+      - "3306:3306"
+
+  redis:
+    image: redis:alpine
+    container_name: movix-redis
+    restart: always
+    env_file:
+      - docker-compose.env
+    command: >
+      sh -c "redis-server --requirepass $${REDIS_PASSWORD}"
+    ports:
+      - "6379:6379"
+
+  main-api:
+    build:
+      context: ./API/Mainapi
+      dockerfile: Dockerfile
+    container_name: movix-main-api
+    restart: always
+    env_file:
+      - docker-compose.env
+    depends_on:
+      - db
+      - redis
+    ports:
+      - "25565:25565"
+    volumes:
+      - main_api_data:/app/data
+
+  watch-api:
+    build:
+      context: ./API/watchpartyAPI
+      dockerfile: Dockerfile
+    container_name: movix-watch-api
+    restart: always
+    env_file:
+      - docker-compose.env
+    ports:
+      - "25566:25566"
+    volumes:
+      - watch_api_cache:/app/cache
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_MAIN_API: ${VITE_MAIN_API}
+        VITE_SITE_URL: ${VITE_SITE_URL}
+        VITE_TMDB_API_KEY: ${VITE_TMDB_API_KEY}
+        VITE_WATCHPARTY_API: ${VITE_WATCHPARTY_API}
+        VITE_PROXY_BASE_URL: ${VITE_PROXY_BASE_URL}
+        VITE_API_PROXY_BASE_URL: ${VITE_API_PROXY_BASE_URL}
+        VITE_PROXIES_EMBED_API: ${VITE_PROXIES_EMBED_API}
+        VITE_RIVESTREAM_PROXIES: ${VITE_RIVESTREAM_PROXIES}
+        VITE_SUPPORT_TELEGRAM_URL: ${VITE_SUPPORT_TELEGRAM_URL}
+        VITE_TURNSTILE_SITE_KEY: ${VITE_TURNSTILE_SITE_KEY}
+        VITE_TURNSTILE_INVISIBLE_SITEKEY: ${VITE_TURNSTILE_INVISIBLE_SITEKEY}
+    container_name: movix-frontend
+    restart: always
+    ports:
+      - "3000:3001"
+    depends_on:
+      - main-api
+      - watch-api
+
+volumes:
+  db_data:
+  main_api_data:
+  watch_api_cache:
