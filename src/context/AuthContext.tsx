@@ -10,6 +10,7 @@ interface AuthContextType {
   logout: () => void;
   lastAttempt: number | null;
   remainingTime: number;
+  authMethods: Record<string, any>;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -28,6 +29,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [error, setError] = useState<string | null>(null);
   const [lastAttempt, setLastAttempt] = useState<number | null>(null);
   const [remainingTime, setRemainingTime] = useState(0);
+  const [authMethods, setAuthMethods] = useState<Record<string, any>>({});
 
   const updateRemainingTime = useCallback(() => {
     if (!lastAttempt) return 0;
@@ -52,6 +54,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [lastAttempt, updateRemainingTime]);
 
   useEffect(() => {
+    const fetchMethods = async () => {
+      try {
+        const response = await fetch(`${import.meta.env.VITE_MAIN_API}/api/auth/methods`);
+        const data = await response.json();
+        if (data.success && data.methods) {
+          setAuthMethods(data.methods);
+        }
+      } catch (err) {
+        console.error('Failed to fetch auth methods:', err);
+      }
+    };
+    fetchMethods();
+
     const checkStoredAuth = async () => {
       const storedAuth = localStorage.getItem('auth');
       if (storedAuth) {
@@ -222,8 +237,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     checkAccessCode,
     logout,
     lastAttempt,
-    remainingTime
-  }), [isAuthenticated, loading, error, checkAccessCode, logout, lastAttempt, remainingTime]);
+    remainingTime,
+    authMethods
+  }), [isAuthenticated, loading, error, checkAccessCode, logout, lastAttempt, remainingTime, authMethods]);
 
   return (
     <AuthContext.Provider value={value}>

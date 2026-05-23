@@ -51,7 +51,7 @@ const { wrapper } = require("axios-cookiejar-support");
 const tough = require("tough-cookie");
 const axiosHelpers = require("./utils/axiosHelpers");
 
-const DEFAULT_DARKIWORLD_BASE_URL = "https://darkiworld2026.com";
+const DEFAULT_DARKIWORLD_BASE_URL = "https://hydracker.com";
 
 function normalizeBaseUrl(value) {
   return String(value || "")
@@ -534,7 +534,17 @@ const appReady = (async () => {
     await ensureOAuthStorage(pool);
     console.log('OAuth tables initialized successfully');
 
-      // Initialize Wishboard routes
+    // Global settings table
+    await pool.execute(`
+      CREATE TABLE IF NOT EXISTS settings (
+        \`key\` VARCHAR(255) PRIMARY KEY,
+        \`value\` TEXT,
+        \`updated_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+    console.log("Settings table initialized successfully");
+
+      // Initialize Wishboard routes      
       const { createWishboardRouter } = require("./wishboardRoutes");
       const wishboardRouter = createWishboardRouter(pool, redis);
       app.use("/api/wishboard", wishboardRouter);

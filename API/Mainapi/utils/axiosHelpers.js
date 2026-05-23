@@ -78,7 +78,7 @@ const summarizeRequestErrorForLog = (error) => {
   };
 };
 
-const DARKIWORLD_BASE_URL = String(process.env.DARKIWORLD_BASE_URL || 'https://darkiworld2026.com')
+const DARKIWORLD_BASE_URL = String(process.env.DARKIWORLD_BASE_URL || 'https://hydracker.com')
   .trim()
   .replace(/\/+$/, '');
 

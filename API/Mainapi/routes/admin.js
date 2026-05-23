@@ -1296,4 +1296,85 @@ router.get('/admin/download-links/:type/:id', isUploaderOrAdmin, async (req, res
   }
 });
 
+// === GLOBAL SETTINGS ROUTES ===
+
+/**
+ * GET /admin/settings
+ * Retrieve all global settings
+ */
+router.get('/admin/settings', isAdmin, async (req, res) => {
+  try {
+    const pool = getPool();
+    const [rows] = await pool.execute('SELECT * FROM settings');
+    
+    // Convert array to object for easier consumption
+    const settings = {};
+    rows.forEach(row => {
+      settings[row.key] = row.value;
+    });
+
+    res.json({
+      success: true,
+      settings
+    });
+  } catch (error) {
+    console.error('Error fetching settings:', error);
+    res.status(500).json({ success: false, error: 'Erreur lors de la récupération des paramètres' });
+  }
+});
+
+/**
+ * POST /admin/settings
+ * Update or create a global setting
+ * Body: { key: string, value: string }
+ */
+router.post('/admin/settings', isAdmin, async (req, res) => {
+  try {
+    const { key, value } = req.body;
+
+    if (!key) {
+      return res.status(400).json({ success: false, error: 'Clé requise' });
+    }
+
+    const pool = getPool();
+    await pool.execute(
+      'INSERT INTO settings (`key`, `value`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`), updated_at = CURRENT_TIMESTAMP',
+      [key, String(value)]
+    );
+
+    res.json({
+      success: true,
+      message: 'Paramètre mis à jour avec succès'
+    });
+  } catch (error) {
+    console.error('Error updating setting:', error);
+    res.status(500).json({ success: false, error: 'Erreur lors de la mise à jour du paramètre' });
+  }
+});
+
+/**
+ * GET /settings/:key
+ * Retrieve a specific global setting (public)
+ */
+router.get('/settings/:key', async (req, res) => {
+  try {
+    const { key } = req.params;
+    const pool = getPool();
+    const [rows] = await pool.execute('SELECT `value` FROM settings WHERE `key` = ?', [key]);
+
+    if (rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Paramètre non trouvé' });
+    }
+
+    res.json({
+      success: true,
+      key,
+      value: rows[0].value
+    });
+  } catch (error) {
+    console.error('Error fetching specific setting:', error);
+    res.status(500).json({ success: false, error: 'Erreur lors de la récupération du paramètre' });
+  }
+});
+
 module.exports = router;

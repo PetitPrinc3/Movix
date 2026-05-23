@@ -10,6 +10,8 @@ const axios = require('axios');
 const crypto = require('crypto');
 const bip39 = require('bip39');
 const { v4: uuidv4 } = require('uuid');
+const { Client } = require('ldapts');
+const { getAuthConfig, getPublicAuthConfig } = require('../utils/authConfig');
 const rateLimit = require('express-rate-limit');
 const { ipKeyGenerator } = require('express-rate-limit');
 
@@ -276,9 +278,228 @@ async function getOrCreateBip39Account({ mnemonic, username = null, avatar = nul
     userData.bip39_auth = 'true';
     userData.lastUpdated = Date.now();
     await writeUserData('bip39', userId, userData);
+    const sessionId = uuidv4();
+    const deviceInfo = generateDeviceFingerprint(userAgent, ip);
+    const encryptedDevice = encryptDeviceInfo(deviceInfo);
+
+    await pool.execute(
+      'INSERT INTO user_sessions (id, user_id, user_type, device, user_agent) VALUES (?, ?, ?, ?, ?)',
+      [sessionId, userId, userType, encryptedDevice, userAgent]
+    );
+
+    console.log(`[SESSION] Created new session ${sessionId} for ${userType}:${userId}`);
+    return sessionId;
+  } catch (error) {
+    console.error('Error creating user session:', error);
+    return null;
+  }
+};
+
+// === Helpers ===
+
+function normalizeMnemonic(mnemonic) {
+  return mnemonic.normalize('NFKD').toLowerCase().trim().replace(/\s+/g, ' ');
+}
+
+function validateBip39Mnemonic(mnemonic) {
+  return bip39.validateMnemonic(mnemonic, frenchWordlist) || bip39.validateMnemonic(mnemonic);
+}
+
+function createBip39UserId(normalizedMnemonic) {
+  return crypto.createHash('sha256').update(normalizedMnemonic).digest('hex').substring(0, 16);
+}
+
+function buildBip39Profile(userId, username, avatar, existingProfile = null) {
+  return {
+    id: userId,
+    username: (username || existingProfile?.username || `Utilisateur-${userId.substring(0, 8)}`).trim(),
+    avatar: avatar || existingProfile?.avatar || DEFAULT_AVATAR,
+    provider: 'bip39',
+    createdAt: existingProfile?.createdAt || new Date().toISOString(),
+  };
+}
+
+function buildDiscordProfile(user) {
+  return {
+    id: String(user.id),
+    username: user.username || `Discord-${user.id}`,
+    avatar: user.avatar
+      ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png`
+      : DEFAULT_AVATAR,
+    provider: 'discord',
+    createdAt: new Date().toISOString(),
+  };
+}
+
+function buildGoogleProfile(user) {
+  return {
+    id: String(user.sub),
+    username: user.name || user.email || `Google-${user.sub}`,
+    avatar: user.picture || DEFAULT_AVATAR,
+    provider: 'google',
+    createdAt: new Date().toISOString(),
+  };
+}
+
+function parseStoredAuth(userData) {
+  if (!userData?.auth || typeof userData.auth !== 'string') return null;
+  try {
+    const authData = JSON.parse(userData.auth);
+    if (authData && authData.userProfile) return authData;
+  } catch (error) {
+    console.error('Error parsing stored auth data:', error.message);
+  }
+  return null;
+}
+
+async function ensureStoredAuthData(userType, userId, authData, extraFields = {}) {
+  const { readUserData, writeUserData } = getSyncModule();
+  const userData = await readUserData(userType, userId) || {};
+  let shouldWrite = false;
+
+  if (!parseStoredAuth(userData)) {
+    userData.auth = JSON.stringify(authData);
+    shouldWrite = true;
+  }
+
+  for (const [key, value] of Object.entries(extraFields)) {
+    if (userData[key] !== value) {
+      userData[key] = value;
+      shouldWrite = true;
+    }
+  }
+
+  if (shouldWrite) {
+    userData.lastUpdated = Date.now();
+    await writeUserData(userType, userId, userData);
+  }
+
+  return userData;
+}
+
+async function getResolvedAuthData(userType, userId, fallbackProfile, fallbackProvider) {
+  const { readUserData } = getSyncModule();
+  const userData = await readUserData(userType, userId) || {};
+  const storedAuth = parseStoredAuth(userData);
+
+  if (storedAuth?.userProfile) {
+    return {
+      userData,
+      authData: {
+        ...storedAuth,
+        provider: storedAuth.provider || storedAuth.userProfile.provider || fallbackProvider,
+      }
+    };
+  }
+
+  return {
+    userData,
+    authData: {
+      userProfile: fallbackProfile,
+      provider: fallbackProvider,
+    }
+  };
+}
+
+function getProviderLabel(provider) {
+  if (provider === 'discord') return 'Discord';
+  if (provider === 'google') return 'Google';
+  if (provider === 'bip39') return 'BIP39';
+  return 'ce moyen de connexion';
+}
+
+async function getAccountPrimaryProvider(userType, userId) {
+  const fallbackProvider = userType === 'bip39' ? 'bip39' : 'oauth';
+  const { userData, authData } = await getResolvedAuthData(
+    userType,
+    userId,
+    { id: String(userId), provider: fallbackProvider },
+    fallbackProvider
+  );
+
+  const providerCandidates = [
+    authData?.userProfile?.provider,
+    authData?.provider,
+    userData?.oauth_provider,
+  ];
+
+  for (const candidate of providerCandidates) {
+    if (isSupportedProvider(candidate)) {
+      return candidate;
+    }
+  }
+
+  return userType === 'bip39' ? 'bip39' : null;
+}
+
+async function ensureLinkManagementAccess(auth) {
+  const accountProvider = await getAccountPrimaryProvider(auth.userType, auth.userId);
+  if (!accountProvider) {
+    return {
+      allowed: false,
+      status: 403,
+      error: 'Impossible de déterminer le provider principal de ce compte. Reconnectez-vous avec le compte d’origine.',
+    };
+  }
+
+  if (auth.authMethod !== accountProvider) {
+    return {
+      allowed: false,
+      status: 403,
+      error: `Reconnectez-vous avec ${getProviderLabel(accountProvider)} pour gérer les liaisons de ce compte.`,
+    };
+  }
+
+  return { allowed: true, accountProvider };
+}
+
+async function getOrCreateBip39Account({ mnemonic, username = null, avatar = null, overwriteProfile = false }) {
+  const normalizedMnemonic = normalizeMnemonic(mnemonic);
+  if (!validateBip39Mnemonic(normalizedMnemonic)) {
+    return { success: false, error: 'Phrase secrète invalide' };
+  }
+
+  const userId = createBip39UserId(normalizedMnemonic);
+  const { readUserData, writeUserData } = getSyncModule();
+  const userData = await readUserData('bip39', userId) || {};
+  const storedAuth = parseStoredAuth(userData);
+  const existingProfile = storedAuth?.userProfile || null;
+
+  const shouldWriteProfile = overwriteProfile || !existingProfile;
+  const userProfile = buildBip39Profile(userId, username, avatar, existingProfile);
+
+  if (shouldWriteProfile) {
+    userData.auth = JSON.stringify({ userProfile, provider: 'bip39' });
+    userData.bip39_auth = 'true';
+    userData.lastUpdated = Date.now();
+    await writeUserData('bip39', userId, userData);
   }
 
   return { success: true, normalizedMnemonic, userId, userProfile };
+}
+
+async function verifySsoAccessToken(accessToken, userInfoUrl) {
+  const resp = await axios.get(userInfoUrl, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    timeout: 10000,
+  });
+
+  const user = resp.data;
+  if (!user || !user.sub) {
+    throw new Error('Token SSO invalide');
+  }
+
+  return user;
+}
+
+function buildSsoProfile(user, provider) {
+  return {
+    id: String(user.sub),
+    username: user.name || user.preferred_username || user.email || `${provider}-${user.sub}`,
+    avatar: user.picture || DEFAULT_AVATAR,
+    provider,
+    createdAt: new Date().toISOString(),
+  };
 }
 
 async function verifyDiscordAccessToken(accessToken) {
@@ -410,6 +631,39 @@ async function resolveProviderIdentity(provider, body) {
           username: account.userProfile.username,
           avatar: account.userProfile.avatar,
         },
+      };
+    }
+    
+    case 'authelia':
+    case 'authentik':
+    case 'keycloak': {
+      const accessToken = body?.access_token;
+      if (!accessToken) return { success: false, status: 400, error: 'access_token requis' };
+      const config = await getAuthConfig();
+      const ssoConfig = config.methods[provider];
+      if (!ssoConfig || !ssoConfig.enabled || !ssoConfig.userInfoUrl) {
+        return { success: false, status: 400, error: 'Provider non configuré' };
+      }
+      const user = await verifySsoAccessToken(accessToken, ssoConfig.userInfoUrl);
+      return {
+        success: true, provider, providerUserId: String(user.sub),
+        authData: { userProfile: buildSsoProfile(user, provider), provider },
+        externalUser: user,
+      };
+    }
+    case 'ldap': {
+      const { username, password } = body || {};
+      if (!username || !password) return { success: false, status: 400, error: 'Identifiants requis' };
+      const config = await getAuthConfig();
+      const ldapConfig = config.methods.ldap;
+      if (!ldapConfig || !ldapConfig.enabled || !ldapConfig.url) {
+        return { success: false, status: 400, error: 'LDAP non configuré' };
+      }
+      const user = await verifyLdapUser(ldapConfig.url, ldapConfig.bindDn, ldapConfig.bindPassword, ldapConfig.searchBase, ldapConfig.searchFilter, username, password);
+      return {
+        success: true, provider, providerUserId: user.id,
+        authData: { userProfile: { id: user.id, username: user.username, avatar: DEFAULT_AVATAR, provider: 'ldap' }, provider: 'ldap' },
+        externalUser: user,
       };
     }
     default:

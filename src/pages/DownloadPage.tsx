@@ -884,14 +884,11 @@ const DownloadPage: React.FC = () => {
   const [showAdPopup, setShowAdPopup] = useState(false);
   const [pendingLinkToDecode, setPendingLinkToDecode] = useState<DownloadLink | null>(null);
   const [adUnlocked, setAdUnlocked] = useState(false);
+  const [isAdPopupGloballyDisabled, setIsAdPopupGloballyDisabled] = useState(false);
   // ID DarkiWorld du titre courant — passé à /decode?title_id=X pour résoudre
-  // les liens via le nouvel endpoint /api/v1/titles/{titleId}/content/liens.
   const [currentDarkiWorldTitleId, setCurrentDarkiWorldTitleId] = useState<string | null>(null);
-  
-  // Ref pour stocker l'AbortController de la requête de décodage
-  const decodeAbortControllerRef = useRef<AbortController | null>(null);
-  
-  // Vérifier le statut VIP au chargement et écouter les changements
+
+  // Vérifier le statut VIP et les paramètres globaux au chargement
   useEffect(() => {
     const checkVipStatus = () => {
       const isVipUser = localStorage.getItem('is_vip') === 'true';
@@ -900,8 +897,20 @@ const DownloadPage: React.FC = () => {
       }
     };
 
+    const fetchGlobalSettings = async () => {
+      try {
+        const response = await axios.get(`${MAIN_API}/api/settings/download_ad_popup_enabled`);
+        if (response.data.success && response.data.value === 'false') {
+          setIsAdPopupGloballyDisabled(true);
+        }
+      } catch (err) {
+        console.error('Error fetching global settings:', err);
+      }
+    };
+
     // Vérifier au chargement
     checkVipStatus();
+    fetchGlobalSettings();
 
     // Écouter les changements dans le localStorage
     const handleStorageChange = (e: StorageEvent) => {
@@ -1457,7 +1466,8 @@ const DownloadPage: React.FC = () => {
     // Vérifier si l'utilisateur est VIP
     const isVipUser = localStorage.getItem('is_vip') === 'true';
     
-    if (adUnlocked || isVipUser) {
+    // Bypass if globally disabled, user is VIP, or already unlocked for this session
+    if (isAdPopupGloballyDisabled || adUnlocked || isVipUser) {
       await proceedDecode(link);
       return;
     }

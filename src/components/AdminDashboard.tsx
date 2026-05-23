@@ -17,6 +17,7 @@ import {
 import AdminComments from './AdminComments';
 import AdminHelpFeedback from './AdminHelpFeedback';
 import AdminLinkSubmissions from './Greenlight/AdminLinkSubmissions';
+import AdminSettings from './AdminSettings';
 import AdminWishboard from './Greenlight/AdminWishboard';
 import AdminReports from './AdminReports';
 import AdminSharedLists from './AdminSharedLists';
@@ -35,7 +36,8 @@ type AdminSection =
   | 'comments'
   | 'shared-lists'
   | 'reports'
-  | 'help-feedback';
+  | 'help-feedback'
+  | 'settings';
 
 interface AdminDashboardProps {
   role: 'admin' | 'uploader';
@@ -127,6 +129,14 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ role }) => {
         icon: HelpCircle,
         accent: 'text-sky-300',
         highlight: '56 189 248'
+      },
+      {
+        id: 'settings',
+        title: t('admin.settings.title', 'Paramètres'),
+        description: t('admin.settings.desc', 'Gérer les paramètres globaux de la plateforme'),
+        icon: Wrench,
+        accent: 'text-gray-300',
+        highlight: '156 163 175'
       }
     ],
     [t]
@@ -303,6 +313,16 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ role }) => {
                 {t('admin.helpFeedback.sectionTitle')}
               </h2>
               <AdminHelpFeedback />
+            </div>
+          )}
+
+          {activeSection === 'settings' && role === 'admin' && (
+            <div>
+              <h2 className="mb-6 flex items-center gap-3 text-2xl font-bold text-white">
+                <Wrench className="h-6 w-6 text-gray-300" />
+                {t('admin.settings.title', 'Paramètres')}
+              </h2>
+              <AdminSettings />
             </div>
           )}
         </AnimatedBorderCard>

@@ -3759,7 +3759,17 @@
     "dashboard": "Dashboard",
     "users": "Users",
     "comments": "Comments",
-    "settings": "Settings",
+    "settings": {
+      "title": "Settings",
+      "desc": "Manage global platform settings",
+      "generalTitle": "General Settings",
+      "fetchError": "Error loading settings",
+      "updateSuccess": "Setting updated",
+      "updateError": "Error during update",
+      "downloadAdPopup": "Ad Popup (Download)",
+      "downloadAdPopupDesc": "Globally disable the advertisement popup before accessing download links.",
+      "warning": "These settings affect all users of the platform in real time."
+    },
     "sharedLists": "Shared Lists",
     "vipKeys": "VIP Keys",
     "analytics": "Analytics",

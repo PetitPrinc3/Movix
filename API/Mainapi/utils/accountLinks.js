@@ -1,6 +1,6 @@
 const { getPool } = require('../mysqlPool');
 
-const SUPPORTED_PROVIDERS = ['discord', 'google', 'bip39'];
+const SUPPORTED_PROVIDERS = ['discord', 'google', 'bip39', 'authelia', 'authentik', 'keycloak', 'ldap'];
 const SUPPORTED_USER_TYPES = ['oauth', 'bip39'];
 
 let ensureAccountLinksStoragePromise = null;
@@ -26,9 +26,9 @@ async function ensureAccountLinksStorage() {
 
     await pool.execute(`
       CREATE TABLE IF NOT EXISTS account_links (
-        provider ENUM('discord', 'google', 'bip39') NOT NULL,
+        provider VARCHAR(50) NOT NULL,
         provider_user_id VARCHAR(255) NOT NULL,
-        target_user_type ENUM('oauth', 'bip39') NOT NULL,
+        target_user_type VARCHAR(50) NOT NULL,
         target_user_id VARCHAR(255) NOT NULL,
         linked_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -37,6 +37,13 @@ async function ensureAccountLinksStorage() {
         KEY idx_account_links_target (target_user_type, target_user_id)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     `);
+    
+    try {
+      await pool.execute('ALTER TABLE account_links MODIFY COLUMN provider VARCHAR(50) NOT NULL');
+      await pool.execute('ALTER TABLE account_links MODIFY COLUMN target_user_type VARCHAR(50) NOT NULL');
+    } catch (e) {
+      // Ignore alter table errors
+    }
   })().catch((error) => {
     ensureAccountLinksStoragePromise = null;
     throw error;
